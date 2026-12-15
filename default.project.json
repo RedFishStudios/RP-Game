@@ -1,0 +1,25 @@
+{
+	"name": "RP Game",
+	"port": 34920,
+	"experienceId": 0,
+	"placeId": 0,
+	"tree": {
+		"ReplicatedStorage": {
+			"Shared": {
+				"$path": "src/shared"
+			}
+		},
+		"ServerScriptService": {
+			"Server": {
+				"$path": "src/server"
+			}
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Client": {
+					"$path": "src/client"
+				}
+			}
+		}
+	}
+}
