@@ -40,6 +40,8 @@ Lync differs from Rojo. **Do not use `.server.luau` / `.client.luau` suffixes** 
 
 Directives must come before any code (they may be mixed with `--!strict` lines). `init.luau` makes the folder itself the script. Instance properties use `*.meta.json`; models use `*.model.json`, `.rbxm`, `.rbxmx`. Project keys `experienceId` / `placeId` / `port` are required. Use `$clearOnSync`, not Rojo's `$ignoreUnknownInstances`.
 
+**The world is built by code.** `src/server/World` generates the hub atrium and three Front Desk room copies into `Workspace.World` when the server starts (it deletes the default Baseplate/SpawnLocation). To preview it in Edit mode, run `require(game.ServerScriptService.Server.World).Build()` over MCP. Design source of truth: `docs/GDD.md`; content tables live in `src/shared/Content`, and the pure Front Desk rules in `src/shared/FrontDeskRules.luau`.
+
 **Source of truth:** scripts under `src/` are owned by the repo. Edit the files, not the synced copies in Studio (sync overwrites them). Things built in Studio (parts, terrain, hand-made UI) that aren't in the tree live only in the place file until exported to the repo.
 
 ## Roblox Studio MCP
