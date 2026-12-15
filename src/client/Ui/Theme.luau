@@ -48,11 +48,11 @@ function Theme.make(className: string, props: any, children: any): any
 	return inst
 end
 
-function Theme.corner(radius: number): UICorner
+function Theme.corner(radius: number): Instance
 	return Theme.make("UICorner", { CornerRadius = UDim.new(0, radius) })
 end
 
-function Theme.pad(px: number): UIPadding
+function Theme.pad(px: number): Instance
 	local u = UDim.new(0, px)
 	return Theme.make("UIPadding", { PaddingLeft = u, PaddingRight = u, PaddingTop = u, PaddingBottom = u })
 end
@@ -100,6 +100,28 @@ function Theme.button(text: string, color: Color3, textColor: Color3?): TextButt
 	}, { Theme.corner(10) :: Instance, Theme.pad(10) })
 end
 
+-- Shrinks `frame` with a UIScale so its natural height fits in `share` of the screen (small phones).
+function Theme.fit(frame: GuiObject, share: number?)
+	local scale = Instance.new("UIScale")
+	scale.Parent = frame
+	local function update()
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local natural = frame.AbsoluteSize.Y / math.max(scale.Scale, 0.01)
+		local width = frame.AbsoluteSize.X / math.max(scale.Scale, 0.01)
+		local available = camera.ViewportSize.Y * (share or 0.9)
+		local s = math.min(1, available / math.max(natural, 1), camera.ViewportSize.X * 0.96 / math.max(width, 1))
+		s = math.clamp(s, 0.55, 1)
+		if math.abs(s - scale.Scale) > 0.01 then
+			scale.Scale = s
+		end
+	end
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	task.defer(update)
+end
+
 -- A centred modal card on a dimmed backdrop. Returns (root, card). Destroy root to close.
 function Theme.modal(parent: Instance, maxWidth: number): (Frame, Frame)
 	local root = Theme.make("Frame", {
@@ -139,6 +161,7 @@ function Theme.modal(parent: Instance, maxWidth: number): (Frame, Frame)
 		Theme.pad(20),
 		Theme.list(12),
 	})
+	Theme.fit(card)
 	return root, card
 end
 

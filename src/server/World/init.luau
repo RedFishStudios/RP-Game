@@ -6,11 +6,15 @@ local Lighting = game:GetService("Lighting")
 local PhysicsService = game:GetService("PhysicsService")
 
 local FrontDeskRoom = require(script.FrontDeskRoom)
+local KitchenRoom = require(script.KitchenRoom)
+local RevenueRoom = require(script.RevenueRoom)
 local Hub = require(script.Hub)
 
 export type WorldRefs = {
 	hub: Hub.HubRefs,
 	frontDesks: { FrontDeskRoom.FrontDeskRefs },
+	kitchens: { KitchenRoom.KitchenRefs },
+	offices: { RevenueRoom.RevenueRefs },
 }
 
 local World = {}
@@ -82,7 +86,18 @@ function World.Build(): WorldRefs
 		local origin = CFrame.new(200 + (i - 1) * World.COPY_SPACING, 0, 0)
 		table.insert(frontDesks, FrontDeskRoom.Build(root, `FrontDesk{i}`, origin))
 	end
-	return { hub = hub, frontDesks = frontDesks }
+	-- Kitchens sit in their own row north of the front desks (plan depth maps to −Z).
+	local kitchens = {}
+	for i = 1, World.FRONT_DESK_COPIES do
+		local origin = CFrame.new(200 + (i - 1) * World.COPY_SPACING, 0, -160)
+		table.insert(kitchens, KitchenRoom.Build(root, `Kitchen{i}`, origin))
+	end
+	local offices = {}
+	for i = 1, World.FRONT_DESK_COPIES do
+		local origin = CFrame.new(200 + (i - 1) * World.COPY_SPACING, 0, -320)
+		table.insert(offices, RevenueRoom.Build(root, `Revenue{i}`, origin))
+	end
+	return { hub = hub, frontDesks = frontDesks, kitchens = kitchens, offices = offices }
 end
 
 return World

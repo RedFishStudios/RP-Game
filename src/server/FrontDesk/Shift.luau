@@ -36,10 +36,12 @@ type GuestRec = {
 	prop: BasePart?,
 	label: TextLabel?,
 	bubble: TextLabel?,
+	remaining: number?, -- patience left when requeued from a closed desk
+	patienceNow: number?, -- patience for the current visit to the counter
 }
 
 export type Hooks = {
-	settle: (player: Player, amount: number, receipt: string) -> any,
+	settle: (player: Player, amount: number, receipt: string, teamSize: number, points: number) -> any,
 	release: (shift: any) -> (),
 }
 
@@ -56,7 +58,9 @@ end
 function Shift.new(refs: Refs, players: { Player }, hooks: Hooks)
 	local self = setmetatable({}, Shift)
 	self.refs = refs
-	self.players = players
+	self.players = table.clone(players)
+	self.teamSize = #players -- records are kept per starting team size
+	self.worked = {} :: { [Player]: boolean } -- GDD §2: only players with a validated work action are paid
 	self.hooks = hooks
 	self.rng = Random.new()
 	self.alive = true
@@ -102,7 +106,13 @@ function Shift.new(refs: Refs, players: { Player }, hooks: Hooks)
 	end
 
 	self:startDay()
-	self:toastAll("Walk behind desk B and ring the 🛎️ bell to call your first guest.", "")
+	for letter, player in self.deskOwner do
+		toastEv:FireClient(
+			player,
+			`You're on Desk {letter}. Walk behind it and ring the 🛎️ bell to call your first guest.`,
+			""
+		)
+	end
 	task.spawn(function()
 		while self.alive do
 			task.wait(TICK)
@@ -335,13 +345,30 @@ end
 
 -- ── player actions ───────────────────────────────────────────────────────
 
+function Shift.deskOf(self: any, player: Player): string?
+	for letter, owner in self.deskOwner do
+		if owner == player then
+			return letter
+		end
+	end
+	return nil
+end
+
 function Shift.onStation(self: any, player: Player, letter: string, name: string)
-	if self.phase ~= "Running" or self.deskOwner[letter] ~= player then
+	if self.phase ~= "Running" then
+		return
+	end
+	if self.deskOwner[letter] ~= player then
+		local mine = self:deskOf(player)
+		if mine then
+			toastEv:FireClient(player, `That's Desk {letter}. Yours is Desk {mine}.`, "")
+		end
 		return
 	end
 	local rec = self.active[letter]
 	if name == "Bell" then
 		if rec == nil then
+			self.worked[player] = true
 			self:callNext(letter)
 		end
 		return
@@ -405,7 +432,11 @@ function Shift.arrive(self: any, rec: GuestRec, letter: string)
 	end
 	local model = rec.model :: Model
 	model:SetAttribute("PatienceStart", workspace:GetServerTimeNow())
-	model:SetAttribute("PatienceTotal", rec.guest.patience)
+	-- A guest requeued from a closed desk keeps only the patience it had left.
+	local patience = rec.remaining or rec.guest.patience
+	rec.remaining = nil
+	rec.patienceNow = patience
+	model:SetAttribute("PatienceTotal", patience)
 	local head = model:FindFirstChild("Head")
 	local info = head and head:FindFirstChild("GuestInfo")
 	local bar = info and info:FindFirstChild("Patience")
@@ -436,6 +467,7 @@ function Shift.choose(self: any, player: Player, token: string, index: number)
 		if rec.token == token and rec.state == "atDesk" and self.deskOwner[letter] == player then
 			local choice = rec.guest.choices[math.floor(index)]
 			if choice then
+				self.worked[player] = true
 				self:resolve(letter, rec, choice.grade, choice.why, false)
 			end
 			return
@@ -454,7 +486,7 @@ function Shift.resolve(self: any, letter: string, rec: GuestRec, grade: Rules.Gr
 	if grade == "best" and not timedOut then
 		d.best += 1
 	end
-	local handle = if timedOut then rec.guest.patience else now() - (rec.arrivedAt or now())
+	local handle = if timedOut then (rec.patienceNow or rec.guest.patience) else now() - (rec.arrivedAt or now())
 	table.insert(d.handleTimes, handle)
 
 	if (timedOut or grade ~= "best") and not d.missed then
@@ -512,7 +544,7 @@ function Shift.tick(self: any)
 	end
 	local t = now()
 	for letter, rec in self.active do
-		if rec.state == "atDesk" and rec.arrivedAt and t - rec.arrivedAt >= rec.guest.patience then
+		if rec.state == "atDesk" and rec.arrivedAt and t - rec.arrivedAt >= (rec.patienceNow or rec.guest.patience) then
 			self:resolve(letter, rec, "bad", nil, true)
 			if self.phase ~= "Running" then
 				return
@@ -521,8 +553,9 @@ function Shift.tick(self: any)
 	end
 	local remaining = if self.dayEndsAt then math.max(0, self.dayEndsAt - t) else Rules.DayLength[self.day]
 	local secs = math.ceil(remaining)
+	local label = if self.teamSize > 1 then "TEAM SATISFACTION" else "SATISFACTION"
 	local text =
-		string.format("DAY %d / 3   ·   %d:%02d   ·   SATISFACTION %d%%", self.day, secs // 60, secs % 60, self.sat)
+		string.format("DAY %d / 3   ·   %d:%02d   ·   %s %d%%", self.day, secs // 60, secs % 60, label, self.sat)
 	if self.refs.boardLabel.Text ~= text then
 		self.refs.boardLabel.Text = text
 	end
@@ -628,6 +661,10 @@ function Shift.ack(self: any, player: Player)
 		return
 	end
 	self.acks[player] = true
+	self:checkAcks()
+end
+
+function Shift.checkAcks(self: any)
 	for _, p in self.players do
 		if not self.acks[p] then
 			return
@@ -664,11 +701,17 @@ function Shift.final(self: any, revolt: boolean)
 	end
 	local payout = Rules.Payout(t.pts, self.sat)
 	for _, p in self.players do
-		local settlement = self.hooks.settle(p, payout, self.receipt)
+		-- Observers who never rang a bell or answered a guest are not paid (GDD §2).
+		local settlement = if self.worked[p]
+			then self.hooks.settle(p, payout, self.receipt, self.teamSize, t.pts)
+			else { amount = 0, slam = 0, balance = p:GetAttribute("Gold") or 0, best = false }
 		finalEv:FireClient(p, {
+			observed = not self.worked[p],
+			best = settlement.best,
+			teamSize = self.teamSize,
 			revolt = revolt,
 			served = t.served,
-			best = t.best,
+			perfect = t.best,
 			avgSeconds = avg,
 			points = t.pts,
 			satisfaction = self.sat,
@@ -680,6 +723,67 @@ function Shift.final(self: any, revolt: boolean)
 		})
 	end
 	self.refs.boardLabel.Text = if revolt then "THE LOBBY REVOLTED" else "SHIFT COMPLETE — THANK YOU!"
+end
+
+-- A player left (door or disconnect). Their desk closes; a guest at it goes back to the head of the queue with
+-- the patience it had left, and later load is planned for the desks that remain (GDD §2).
+function Shift.removePlayer(self: any, player: Player)
+	local i = table.find(self.players, player)
+	if not i then
+		return
+	end
+	table.remove(self.players, i)
+	self.acks[player] = nil
+	if player.Parent then
+		closePanelEv:FireClient(player)
+	end
+	local letter = self:deskOf(player)
+	if not letter then
+		return
+	end
+	self.deskOwner[letter] = nil
+	table.remove(self.openDesks, table.find(self.openDesks, letter) :: number)
+	local desk = self.refs.desks[letter]
+	desk.closedSign.Transparency = 0
+	for _, gui in desk.closedSign:GetChildren() do
+		if gui:IsA("SurfaceGui") then
+			gui.Enabled = true
+		end
+	end
+	for name in desk.stations do
+		self:setStation(letter, name, false)
+	end
+	local rec = self.active[letter]
+	if rec and self.alive then
+		self.active[letter] = nil
+		if rec.state == "atDesk" and rec.arrivedAt then
+			rec.remaining = math.max(3, (rec.patienceNow or rec.guest.patience) - (now() - rec.arrivedAt))
+		end
+		rec.state = "queued"
+		rec.desk = nil
+		rec.arrivedAt = nil
+		if rec.prop then
+			rec.prop:Destroy()
+			rec.prop = nil
+		end
+		if rec.model then
+			rec.model:SetAttribute("PatienceTotal", nil)
+		end
+		if rec.bubble then
+			rec.bubble.Visible = false
+		end
+		table.insert(self.queue, 1, rec)
+		self:reflowQueue()
+	end
+	if #self.players > 0 then
+		self:toastAll(
+			`{player.DisplayName} left — Desk {letter} is closed. The queue is now shared by your desks.`,
+			""
+		)
+		if self.phase == "DaySheet" then
+			self:checkAcks()
+		end
+	end
 end
 
 -- Ends the shift and frees the room. No reward unless final() already ran.

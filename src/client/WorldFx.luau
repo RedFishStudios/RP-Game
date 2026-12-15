@@ -47,6 +47,21 @@ local function boardLabel(): TextLabel?
 	return surface and surface:FindFirstChildOfClass("TextLabel")
 end
 
+type Row = { rank: number, name: string, score: number }
+type BoardTab = { key: string, title: string, unit: string, rows: { Row } }
+local boardTabs: { BoardTab } = {}
+local tabIndex = 1
+
+local function bestOf(prefix: string): number?
+	local best: number? = nil
+	for name, value in Players.LocalPlayer:GetAttributes() do
+		if name:sub(1, #prefix) == prefix and type(value) == "number" then
+			best = math.max(best or value, value)
+		end
+	end
+	return best
+end
+
 local function refreshBoard()
 	local label = boardLabel()
 	if not label then
@@ -60,10 +75,34 @@ local function refreshBoard()
 	local slam = if p:GetAttribute("SlamClaimed")
 		then `<font color="#f2c14e">🏅 GRAND SLAM COMPLETE</font>`
 		else "GRAND SLAM · clear all three jobs for +500 Gold"
-	label.Text = `{slam}\n{stamp("Kitchen", "H308 The Pass")}   {stamp("FrontDesk", "H202+H307 Front Desk")}   {stamp(
+	local function best(prefix: string): string
+		local v = bestOf(prefix)
+		return if v then tostring(v) else "–"
+	end
+	local stamps = `{stamp("Kitchen", "H308 The Pass")}   {stamp("FrontDesk", "H202+H307 Front Desk")}   {stamp(
 		"Revenue",
 		"H323 Revenue"
 	)}`
+	local bests = `YOUR BESTS · Kitchen {best("Best_Kitchen_")} · Desk {best("Best_FrontDesk_")} · RevPAR {best(
+		"Best_Revenue_"
+	)}`
+	local lines = { slam, stamps, `<font color="#ffffff">{bests}</font>` }
+	local tab = boardTabs[tabIndex]
+	if tab then
+		table.insert(lines, `<font color="#7dc242">TOP 10 · {string.upper(tab.title)}</font>`)
+		if #tab.rows == 0 then
+			table.insert(lines, `<font color="#cfd8e0">No scores yet. Be the first!</font>`)
+		end
+		local row = {}
+		for i, r in tab.rows do
+			table.insert(row, `<font color="#ffffff">{r.rank}. {r.name}  {r.score}</font>`)
+			if i % 2 == 0 or i == #tab.rows then
+				table.insert(lines, table.concat(row, "      "))
+				table.clear(row)
+			end
+		end
+	end
+	label.Text = table.concat(lines, "\n")
 end
 
 function WorldFx.Start()
@@ -74,6 +113,45 @@ function WorldFx.Start()
 		p:GetAttributeChangedSignal("Stamp_" .. job):Connect(refreshBoard)
 	end
 	p:GetAttributeChangedSignal("SlamClaimed"):Connect(refreshBoard)
+	p.AttributeChanged:Connect(function(name)
+		if name:sub(1, 5) == "Best_" then
+			refreshBoard()
+		end
+	end)
+	-- Board tabs flip every 6 seconds.
+	task.spawn(function()
+		while true do
+			task.wait(6)
+			if #boardTabs > 0 then
+				tabIndex = tabIndex % #boardTabs + 1
+				refreshBoard()
+			end
+		end
+	end)
+	-- Kiosk stands read "Try on", "Equip" or "Unequip" for this player (local-only text change).
+	local function refreshStands()
+		local world = workspace:FindFirstChild("World")
+		local kiosk = world and world:FindFirstChild("Hub") and world.Hub:FindFirstChild("HUB-SHOP-01")
+		if not kiosk then
+			return
+		end
+		for _, item in { { "COS-01", "Hat" }, { "COS-02", "Tag" } } do
+			local anchor = kiosk:FindFirstChild(item[1] .. "Prompt")
+			local prompt = anchor and anchor:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then
+				local owned = p:GetAttribute("Owned_" .. item[1]) == true
+				local on = p:GetAttribute("Equipped_" .. item[2]) == item[1]
+				prompt.ActionText = if not owned then "Try on" elseif on then "Unequip" else "Equip"
+				prompt.ObjectText = if item[1] == "COS-01" then "Chef's Hat · 300" else "Golden Name Tag · 600"
+			end
+		end
+	end
+	p.AttributeChanged:Connect(function(name)
+		if name:sub(1, 6) == "Owned_" or name:sub(1, 9) == "Equipped_" then
+			refreshStands()
+		end
+	end)
+	task.delay(3, refreshStands)
 	task.spawn(function()
 		local world = workspace:WaitForChild("World", 30)
 		local hub = world and world:WaitForChild("Hub", 30)
@@ -82,6 +160,20 @@ function WorldFx.Start()
 			refreshBoard()
 		end
 	end)
+end
+
+-- Only tabs with scores rotate (there are 21: desk and kitchen per team size, RevPAR per hotel). With none,
+-- the first tab stays up with its "be the first" line.
+function WorldFx.SetRecords(tabs: { BoardTab })
+	local filled = {}
+	for _, t in tabs do
+		if #t.rows > 0 then
+			table.insert(filled, t)
+		end
+	end
+	boardTabs = if #filled > 0 then filled else { tabs[1] }
+	tabIndex = math.clamp(tabIndex, 1, math.max(1, #tabs))
+	refreshBoard()
 end
 
 function WorldFx.Say(speaker: Instance?, text: string)

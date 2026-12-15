@@ -1,15 +1,22 @@
 --@script
 --!strict
 -- Server entry point. Lync: --@script makes ServerScriptService.Server a server Script; the files next to this
--- one become its child ModuleScripts. Boot order: world → players → jobs → hub.
+-- one become its child ModuleScripts. Boot order: world → players → jobs → lobby → hub.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net")) -- creates the RemoteEvents
+local Debug = require(script.Debug)
 local Economy = require(script.Economy)
 local FrontDesk = require(script.FrontDesk)
 local Hub = require(script.Hub)
+local Kitchen = require(script.Kitchen)
+local Lobby = require(script.Lobby)
+local Records = require(script.Records)
+local Revenue = require(script.Revenue)
+local Shop = require(script.Shop)
+local Store = require(script.Store)
 local World = require(script.World)
 
 local refs = World.Build()
@@ -38,6 +45,12 @@ for _, p in Players:GetPlayers() do
 end
 
 FrontDesk.Init(refs.frontDesks, refs.hub.arrival)
+Kitchen.Init(refs.kitchens, refs.hub.arrival)
+Revenue.Init(refs.offices, refs.hub.arrival)
+Lobby.Init()
+Records.Init()
+Shop.Init(refs.hub)
 Hub.Init(refs.hub)
+Debug.Init()
 
-print("[RP Game] server ready")
+print(`[RP Game] server ready (saves: {Store.Backend()})`)

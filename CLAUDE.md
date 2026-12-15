@@ -40,7 +40,11 @@ Lync differs from Rojo. **Do not use `.server.luau` / `.client.luau` suffixes** 
 
 Directives must come before any code (they may be mixed with `--!strict` lines). `init.luau` makes the folder itself the script. Instance properties use `*.meta.json`; models use `*.model.json`, `.rbxm`, `.rbxmx`. Project keys `experienceId` / `placeId` / `port` are required. Use `$clearOnSync`, not Rojo's `$ignoreUnknownInstances`.
 
-**The world is built by code.** `src/server/World` generates the hub atrium and three Front Desk room copies into `Workspace.World` when the server starts (it deletes the default Baseplate/SpawnLocation). To preview it in Edit mode, run `require(game.ServerScriptService.Server.World).Build()` over MCP. Design source of truth: `docs/GDD.md`; content tables live in `src/shared/Content`, and the pure Front Desk rules in `src/shared/FrontDeskRules.luau`.
+**The world is built by code.** `src/server/World` generates the hub atrium and three copies each of the Front Desk (z 0), Kitchen (z −160) and Revenue Office (z −320) rooms into `Workspace.World` when the server starts (it deletes the default Baseplate/SpawnLocation). To preview it in Edit mode, build from a fresh clone of the World module over MCP (`require` caches modules in Edit mode). Design source of truth: `docs/GDD.md`; content tables live in `src/shared/Content`, and the pure, testable rules in `src/shared/FrontDeskRules.luau`, `KitchenRules.luau` and `RevenueRules.luau`.
+
+**Server services.** `Jobs` registers each job (`FrontDesk`, `Kitchen`, `Revenue`); `Lobby` runs ready checks and the queue and calls a job's `start`. `Economy` (on `Store`) settles Gold with receipts, stamps and personal bests; `Records` keeps the leaderboards; `Shop` runs the cosmetics kiosk. `Debug` (Studio only) exposes `ServerStorage.RPGameDebug` (grant, settle, profile, save, forceFull).
+
+**Saves in Studio.** The place is unpublished, so Studio uses an in-memory store by default. Set the `ServerScriptService` attribute `RPGame_StoreMode` to `"fail"` to simulate a DataStore outage, or `"datastore"` once the place is published.
 
 **Source of truth:** scripts under `src/` are owned by the repo. Edit the files, not the synced copies in Studio (sync overwrites them). Things built in Studio (parts, terrain, hand-made UI) that aren't in the tree live only in the place file until exported to the repo.
 

@@ -163,9 +163,16 @@ function Reports.DaySheet(s: DaySheet)
 end
 
 export type Final = {
+	icon: string?,
+	title: string?,
+	summary: string?,
+	unit: string?,
 	revolt: boolean,
 	served: number,
-	best: number,
+	perfect: number,
+	best: boolean?,
+	observed: boolean?,
+	teamSize: number?,
 	avgSeconds: number,
 	points: number,
 	satisfaction: number,
@@ -181,11 +188,11 @@ function Reports.Final(r: Final)
 	local root, card = Theme.modal(gui, 560)
 	open = root
 	Theme.text(
-		if r.revolt then "🌋" else "🛎️",
+		r.icon or (if r.revolt then "🌋" else "🛎️"),
 		48,
 		{ LayoutOrder = 1, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 53, Parent = card }
 	)
-	Theme.text(if r.revolt then "THE LOBBY REVOLTED" else "THREE DAYS SURVIVED", 30, {
+	Theme.text(r.title or (if r.revolt then "THE LOBBY REVOLTED" else "THREE DAYS SURVIVED"), 30, {
 		LayoutOrder = 2,
 		Font = Theme.Heading,
 		TextColor3 = Theme.Navy,
@@ -194,7 +201,8 @@ function Reports.Final(r: Final)
 		Parent = card,
 	})
 	Theme.text(
-		`{r.served} guests handled · {r.best} perfect resolutions · avg {string.format("%.1f", r.avgSeconds)}s per guest · final satisfaction {r.satisfaction}%`,
+		r.summary
+			or `{r.served} guests handled · {r.perfect} perfect resolutions · avg {string.format("%.1f", r.avgSeconds)}s per guest · final satisfaction {r.satisfaction}%`,
 		15,
 		{
 			LayoutOrder = 3,
@@ -204,7 +212,11 @@ function Reports.Final(r: Final)
 			Parent = card,
 		}
 	)
-	local goldLine = `+ {r.gold} 💰 Gold`
+	local goldLine = if r.observed then "No Gold — you didn't work a station this shift." else `+ {r.gold} 💰 Gold`
+	if r.best then
+		local team = if (r.teamSize or 1) > 1 then " · team of " .. tostring(r.teamSize) else ""
+		goldLine ..= `\n⭐ New personal best ({r.points} {r.unit or "points"}{team})`
+	end
 	if r.slam > 0 then
 		goldLine ..= `\n🏅 GRAND SLAM! +{r.slam} Gold`
 	end

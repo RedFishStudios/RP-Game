@@ -5,6 +5,7 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Hud = require(script.Parent.Hud)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Theme = require(script.Parent.Theme)
 
@@ -22,6 +23,7 @@ function Panel.Close()
 		current:Destroy()
 		current = nil
 	end
+	Hud.SetToastsVisible(true)
 	if GuiService.SelectedObject then
 		GuiService.SelectedObject = nil
 	end
@@ -57,6 +59,8 @@ function Panel.Open(data: PanelData)
 		Theme.make("UIStroke", { Color = Theme.Gold, Thickness = 3 }),
 	})
 	current = root
+	Hud.SetToastsVisible(false)
+	Theme.fit(root, 0.72)
 
 	Theme.text(data.title, 24, { LayoutOrder = 1, Font = Theme.Heading, TextColor3 = Theme.Navy, Parent = root })
 	Theme.text(data.who, 14, { LayoutOrder = 2, Font = Theme.Bold, TextColor3 = Theme.PaperDim, Parent = root })

@@ -16,7 +16,8 @@ local function formatGold(n: number): string
 	return (out:gsub("^,", ""))
 end
 
-function Hud.Mount(gui: ScreenGui)
+-- onMenu opens the main menu; its button shows only on campus.
+function Hud.Mount(gui: ScreenGui, onMenu: () -> ())
 	local player = Players.LocalPlayer
 	local top = Theme.make("Frame", {
 		Name = "Top",
@@ -54,6 +55,64 @@ function Hud.Mount(gui: ScreenGui)
 		Parent = top,
 	})
 
+	local jobStatus = Theme.make("TextLabel", {
+		Name = "JobStatus",
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Theme.Navy,
+		BackgroundTransparency = 0.25,
+		Font = Theme.Bold,
+		TextSize = 16,
+		TextColor3 = Theme.White,
+		Text = "",
+		Visible = false,
+		Parent = top,
+	}, { Theme.corner(14), Theme.make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+	local jobLine = Theme.make("TextLabel", {
+		Name = "JobLine",
+		LayoutOrder = 5,
+		Size = UDim2.fromOffset(0, 22),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Font = Theme.Bold,
+		TextSize = 16,
+		TextColor3 = Theme.GoldHi,
+		TextStrokeTransparency = 0.3,
+		Text = "",
+		Visible = false,
+		Parent = top,
+	})
+
+	local menuButton = Theme.button("📋 Activities", Theme.Green)
+	menuButton.Name = "MenuButton"
+	menuButton.AutomaticSize = Enum.AutomaticSize.X
+	menuButton.Size = UDim2.fromOffset(0, Theme.MinTarget)
+	menuButton.Position = UDim2.fromOffset(12, 8)
+	menuButton.Parent = gui
+	menuButton.Activated:Connect(onMenu)
+
+	local save = Theme.make("TextLabel", {
+		Name = "SaveStatus",
+		LayoutOrder = 3,
+		Size = UDim2.fromOffset(0, 20),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Font = Theme.Bold,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(255, 220, 150),
+		TextStrokeTransparency = 0.4,
+		Text = "",
+		Visible = false,
+		Parent = top,
+	})
+	local SAVE_TEXT = {
+		loading = "Loading your progress…",
+		saving = "💾 Saving…",
+		pending = "⚠ Save pending — retrying",
+		unavailable = "⚠ Progress can't be saved right now",
+	}
+
 	local lastGold = 0
 	local function refresh()
 		local gold = (player:GetAttribute("Gold") :: number?) or 0
@@ -64,16 +123,29 @@ function Hud.Mount(gui: ScreenGui)
 		end
 		lastGold = gold
 		room.Text = (player:GetAttribute("Room") :: string?) or "Campus"
+		menuButton.Visible = player:GetAttribute("Room") == "Campus"
+		local status = SAVE_TEXT[player:GetAttribute("SaveStatus") :: any]
+		save.Text = status or ""
+		save.Visible = status ~= nil
+		local js = player:GetAttribute("JobStatus") :: string?
+		jobStatus.Text = js or ""
+		jobStatus.Visible = js ~= nil
+		local jl = player:GetAttribute("JobLine") :: string?
+		jobLine.Text = jl or ""
+		jobLine.Visible = jl ~= nil
 	end
 	player:GetAttributeChangedSignal("Gold"):Connect(refresh)
 	player:GetAttributeChangedSignal("Room"):Connect(refresh)
+	player:GetAttributeChangedSignal("SaveStatus"):Connect(refresh)
+	player:GetAttributeChangedSignal("JobStatus"):Connect(refresh)
+	player:GetAttributeChangedSignal("JobLine"):Connect(refresh)
 	refresh()
 
-	-- Toasts stack above the bottom edge, clear of the bottom-corner movement controls.
+	-- Toasts sit under the Gold pill: the bottom of the screen belongs to touch controls and the choice panel.
 	toastBox = Theme.make("Frame", {
 		Name = "Toasts",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -110),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 76),
 		Size = UDim2.fromScale(0.6, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -83,11 +155,24 @@ function Hud.Mount(gui: ScreenGui)
 		Theme.make("UISizeConstraint", { MaxSize = Vector2.new(560, math.huge) }),
 		Theme.make("UIListLayout", {
 			Padding = UDim.new(0, 6),
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
+	-- Keep toasts just below the top stack, which grows while a job shows its status lines.
+	local function place()
+		toastBox.Position = UDim2.new(0.5, 0, 0, math.max(76, top.AbsoluteSize.Y + 16))
+	end
+	top:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
+end
+
+-- The choice panel hides toasts while it is open so they never cover the guest's request or the answers.
+function Hud.SetToastsVisible(visible: boolean)
+	if toastBox then
+		toastBox.Visible = visible
+	end
 end
 
 local order = 0

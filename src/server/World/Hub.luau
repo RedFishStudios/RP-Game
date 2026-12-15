@@ -25,6 +25,7 @@ export type HubRefs = {
 	keeperPrompt: ProximityPrompt,
 	tutorPrompt: ProximityPrompt,
 	board: Part,
+	shop: { stands: { [string]: ProximityPrompt }, till: ProximityPrompt }, -- stands keyed by item id
 }
 
 local Hub = {}
@@ -83,7 +84,7 @@ local function arch(room: Build.Room, a: HubContent.Arch, x: number): ArchRef
 	})
 	local anchor = Build.Anchor(room, "PromptAnchor", x, 3, D - 1.5, m)
 	local prompt = Build.Prompt(anchor, {
-		action = if a.open then "Start shift (solo)" else "Coming soon",
+		action = if a.open then "Start / join shift" else "Coming soon",
 		object = `{a.code} · {a.title}`,
 		distance = 8,
 		enabled = a.open,
@@ -170,7 +171,7 @@ function Hub.Build(parent: Instance): HubRefs
 		Vector2.new(40, 60),
 	})
 
-	-- 5–6 · Cosmetics kiosk (purchases arrive in milestone 2).
+	-- 5–6 · Cosmetics kiosk (GDD §7): try on at a stand, hold Buy at the till, equip at the stand.
 	local kiosk = Instance.new("Model")
 	kiosk.Name = "HUB-SHOP-01"
 	kiosk.Parent = room.model
@@ -178,7 +179,7 @@ function Hub.Build(parent: Instance): HubRefs
 	Build.Box(room, "CounterTop", 10, 26, 14.4, 6.4, 0.3, { parent = kiosk, color = C.Cream, y = 3.5 })
 	Build.Text(
 		counter,
-		"REWARDS KIOSK · opening soon",
+		"REWARDS KIOSK · try on · buy · equip",
 		{ face = Enum.NormalId.Back, color = C.White, font = Enum.Font.FredokaOne, padding = 20 }
 	)
 	for _, x in { 3.6, 16.4 } do
@@ -217,6 +218,17 @@ function Hub.Build(parent: Instance): HubRefs
 		0.8,
 		{ parent = kiosk, color = C.Gold, y = 4.2, material = Enum.Material.Metal }
 	)
+
+	local till = Build.Box(room, "Till", 10, 24, 1.6, 1.2, 1.2, { parent = kiosk, color = C.Navy, y = 3.8 })
+	Build.Text(till, "BUY", { face = Enum.NormalId.Back, color = C.Gold, font = Enum.Font.FredokaOne })
+	local tillAnchor = Build.Anchor(room, "TillPrompt", 10, 4, 22.2, kiosk)
+	local tillPrompt =
+		Build.Prompt(tillAnchor, { action = "Buy (hold)", object = "Till", hold = 0.6, distance = 6, enabled = true })
+	local stands = {}
+	for _, s in { { id = "COS-01", x = 6 }, { id = "COS-02", x = 14 } } do
+		local anchor = Build.Anchor(room, s.id .. "Prompt", s.x, 4, 22.2, kiosk)
+		stands[s.id] = Build.Prompt(anchor, { action = "Try on", object = s.id, distance = 6 })
+	end
 
 	-- 7 · Grand Slam board and personal records (stamps filled in by the client).
 	local board = Build.Box(room, "HUB-BOARD-01", 70, 29, 16, 2, 9, { color = C.Navy, y = 1 })
@@ -314,7 +326,7 @@ function Hub.Build(parent: Instance): HubRefs
 	-- NPC spots (NPCs are spawned by the server Hub service).
 	local keeperSpot = npcSpot(room, 10, 30.5, 10, 20)
 	local tutorSpot = npcSpot(room, 57, 11, 57, 20)
-	local keeperAnchor = Build.Anchor(room, "KeeperPrompt", 10, 3.5, 22.5)
+	local keeperAnchor = Build.Anchor(room, "KeeperPrompt", 2.2, 3.5, 24)
 	local tutorAnchor = Build.Anchor(room, "TutorPrompt", 57, 3, 12)
 	local keeperPrompt = Build.Prompt(keeperAnchor, { action = "Talk", object = "Shop keeper", distance = 8 })
 	local tutorPrompt = Build.Prompt(tutorAnchor, { action = "Ask about R37", object = "RP lecturer", distance = 8 })
@@ -329,6 +341,7 @@ function Hub.Build(parent: Instance): HubRefs
 		keeperPrompt = keeperPrompt,
 		tutorPrompt = tutorPrompt,
 		board = board,
+		shop = { stands = stands, till = tillPrompt },
 	}
 end
 
